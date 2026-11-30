@@ -1,0 +1,65 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "tumor-ldnet: uncertainty-aware tumor growth modeling with Latent Dynamics Networks"
+type: software
+version: 1.0.0
+license: MIT
+repository-code: "https://github.com/IvanBioli/tumor-ldnet"
+abstract: >-
+  Code accompanying the paper "Uncertainty-Aware Tumor Growth Modeling based on
+  Differentiable Latent Dynamics Networks": LDNet surrogates of tumor growth
+  models (2D and 3D Fisher-Kolmogorov, 2D phase-field), an encoder of the
+  observed fields, MAP, Laplace and NUTS inference of the model parameters,
+  tempering calibration, and the scripts for every figure and table.
+keywords:
+  - latent dynamics networks
+  - tumor growth
+  - Bayesian inference
+  - surrogate models
+  - JAX
+authors:
+  - given-names: Ivan
+    family-names: Bioli
+    email: ivan.bioli@gmail.com
+    orcid: "https://orcid.org/0009-0003-1172-4362"
+    affiliation: "Dipartimento di Matematica and Dipartimento di Ingegneria Civile e Architettura, Università di Pavia, Pavia, Italy"
+  - given-names: Mikel
+    family-names: Mendibe
+    email: mikelmenaba@gmail.com
+    orcid: "https://orcid.org/0000-0001-8324-2838"
+    affiliation: "TECNALIA, Basque Research & Technology Alliance (BRTA), Derio, Spain"
+  - given-names: Guillermo
+    family-names: Lorenzo
+    orcid: "https://orcid.org/0000-0001-9090-190X"
+    affiliation: "Universidade da Coruña, A Coruña, Spain; Oden Institute for Computational Engineering and Sciences, The University of Texas at Austin, Austin, TX, USA"
+  - given-names: Javier
+    family-names: Del Ser
+    orcid: "https://orcid.org/0000-0002-1260-9775"
+    affiliation: "TECNALIA, Basque Research & Technology Alliance (BRTA), Derio, Spain; University of the Basque Country (UPV/EHU), Leioa, Spain"
+  - given-names: Giancarlo
+    family-names: Sangalli
+    orcid: "https://orcid.org/0000-0002-5642-1969"
+    affiliation: "Dipartimento di Matematica, Università di Pavia, Pavia, Italy; IMATI-CNR \"Enrico Magenes\", Pavia, Italy"
+  - given-names: Alessandro
+    family-names: Reali
+    orcid: "https://orcid.org/0000-0002-0639-7067"
+    affiliation: "Dipartimento di Ingegneria Civile e Architettura, Università di Pavia, Pavia, Italy; IMATI-CNR \"Enrico Magenes\", Pavia, Italy"
+references:
+  - type: article
+    title: "Learning the intrinsic dynamics of spatio-temporal processes through Latent Dynamics Networks"
+    authors:
+      - family-names: Regazzoni
+        given-names: Francesco
+      - family-names: Pagani
+        given-names: Stefano
+      - family-names: Salvador
+        given-names: Matteo
+      - family-names: Dede'
+        given-names: Luca
+      - family-names: Quarteroni
+        given-names: Alfio
+    journal: "Nature Communications"
+    volume: 15
+    start: 1834
+    year: 2024
+    doi: "10.1038/s41467-024-45323-x"

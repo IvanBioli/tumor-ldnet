@@ -1,0 +1,113 @@
+# 3D Fisher-Kolmogorov (FKPP) test case, single precision.
+case: fkpp3d
+precision: float32
+
+paths:
+  data: ${TUMOR_LDNET_DATA}/{case}
+  runs: ${TUMOR_LDNET_RUNS}/{case}
+
+problem:
+  family: fkpp
+  spatial_dim: 3
+  domain: [-50.0, 50.0]
+  time_constant: 180.0
+  params:
+    D: {min: 1.0e-6, max: 0.1, log: true}
+    k: {min: 1.0e-3, max: 0.1, log: true}
+  init_params:
+    x0_init: {min: -20.0, max: 20.0}
+    y0_init: {min: -20.0, max: 20.0}
+    z0_init: {min: -20.0, max: 20.0}
+    semiax_y: {min: 3.0, max: 9.0}
+    semiax_z: {min: 3.0, max: 9.0}
+  output: {name: u, min: 0.0, max: 1.0}
+
+data:
+  raw_glob: "sim_*.h5"
+  split: {train: [0, 300], valid: [300, 350], test: [350, 400]}
+  source_n: 100
+  grid: 60
+  n_times: 90
+  raw_time_max: 180.0
+  interpolate_time: true             # linear interpolation to 90 frames on [0, 180]
+  axis_order: legacy_zyx             # raw arrays are [iz, iy, ix] (labels fixed in figures)
+  batch_size: 1
+
+ldnet:
+  latent_dim: 12
+  dyn: {hidden: 48, layers: 3}
+  rec: {hidden: 96, layers: 5, tanh_output: true, tanh_scale: 5.0,
+        fourier_freqs: 6, fourier_include_input: true}
+  train:
+    batch_size: 1
+    loss: {kind: interface, fg_beta: 0.5, delta: 0.3, gamma: 3.0}
+    phases:                          # as run: BFGS ran out of memory at its first step
+      - adam: {iters: 2000, lr: 2.0e-3, lr_end: 1.0e-4}
+      - ssbroyden: {iters: 2000, patience: 100, max_seconds_per_iter: 3600.0}
+    keep: last
+    rec_time_chunk: 10               # memory only
+    rec_remat: true                  # memory only
+
+error_model: {kind: iid_interface, fit_split: valid}
+
+encoder:
+  arch:
+    kind: conv3d
+    widths: [32, 64, 64]
+    n_cells: [2, 2, 2]
+    strides: [2, 2, 2]
+    initial_channels: 32
+    mlp_hidden: 64
+    mlp_layers: 2
+    num_pos_maps: 16
+    dropout: 0.1
+  param_dtype: float32
+  time_samples: {n: 20, first: 5, last: 20}
+  noise_stds: [0.0, 0.02, 0.05, 0.1, 0.15]
+  train:
+    epochs: 40
+    batch_size: 16
+    weight_latent: 10.0
+    weight_rec: 1.0
+    weight_decay: 1.0e-3
+    warmup: one_epoch
+    seed: 0
+  synthetic: {steps_per_epoch: 1000, fom_frac: 0.25, init_pad: 0.1, range_source: test}
+  error_stats: {noise_levels: [0.0, 0.02, 0.05, 0.1, 0.15], snapshots: window}
+
+inversion:
+  noise_levels: [0.01, 0.05, 0.1]
+  noise_seed_offset: 42
+  tempering: 0.06
+  encoder_stats_lookup: nearest      # sigma = 0.01 uses the 0.02 statistics
+  map:
+    method: l-bfgs-b
+    maxiter: 400
+    options: {ftol: 1.0e-9, gtol: 1.0e-8, maxcor: 20}
+    init_seed: 0
+    n_retries: 2
+    time_chunk_size: 1
+  aggregate: {obs_idx: [19, 29, 39]}
+  cases: {sample: 0, noise: 0.1, A: [15, 29, 39], B: [15, 29]}
+  nuts: {chains: 4, warmup: 2000, samples: 5000, max_tree_depth: 7, step_size: null,
+         target_accept: 0.8, chain_method: sequential, time_chunk_size: 1}   # as run
+  laplace: {n_samples: 5000, seed: 0}
+  remat: true                        # memory only
+
+calibration:
+  omega_grid: [0.02, 0.04, 0.06, 0.1, 0.2, 0.35]
+  noise: 0.1
+  design: {n_obs: [3], first_window: [5, 20], last_window: [67, 89],
+           draws: 2, draws_keep: 1, seed: 20260731, n_samples: 50}
+  level: 0.9
+
+metrics: {threshold: 0.1, volume_grid: fom}
+
+figures:
+  n_propagate: 500
+  batch_size: 1
+  propagate_chunk: 1
+  time_chunk_size: 1
+  interface_level: 0.1
+  slice_idx: [40, 56, 72, 89]
+  forward_view: cutaway

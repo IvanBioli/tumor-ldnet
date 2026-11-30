@@ -1,0 +1,99 @@
+# Smoke run of the 2D FKPP pipeline on tests/data/fkpp2d (6 coarse
+# simulations, 17 x 17 nodes, 45 frames). Every stage runs in seconds on a
+# CPU; the numbers mean nothing. Same structure as configs/fkpp2d.yaml.
+case: fkpp2d
+precision: float64
+
+paths:
+  data: ${TUMOR_LDNET_DATA}/{case}
+  runs: ${TUMOR_LDNET_RUNS}/{case}
+  fom: tests/data/{case}/fom         # relative to the repository root (run from there)
+
+problem:
+  family: fkpp
+  spatial_dim: 2
+  domain: [-50.0, 50.0]
+  time_constant: 180.0
+  params:
+    D: {min: 1.0e-6, max: 0.1, log: true}
+    k: {min: 1.0e-3, max: 0.1, log: true}
+  init_params:
+    x0_init: {min: -50.0, max: 50.0}
+    y0_init: {min: -50.0, max: 50.0}
+  output: {name: u, min: 0.0, max: 1.0}
+
+data:
+  raw_glob: "sim_*.h5"
+  split: {train: [0, 3], valid: [3, 4], test: [4, 6]}
+  source_n: 17
+  grid: 9
+  n_times: 23
+  time_stride: 2
+  raw_time_max: 180.0
+  dt: 8.181818181818182              # = 2 * 180 / 44
+  batch_size: 1
+
+ldnet:
+  latent_dim: 4
+  dyn: {hidden: 6, layers: 2}
+  rec: {hidden: 8, layers: 2, tanh_output: true, tanh_scale: 5.0}
+  train:
+    batch_size: 1
+    loss: {kind: mse}
+    phases:
+      - adam: {iters: 2, lr: 1.0e-2}
+      - bfgs: {iters: 2}
+      - ssbroyden: {iters: 2}
+    keep: last
+
+error_model: {kind: iid_interface, fit_split: valid}
+
+encoder:
+  arch:
+    kind: conv2d
+    widths: [4, 8]
+    n_cells: [1, 1]
+    strides: [2, 2]
+    initial_channels: 4
+    mlp_hidden: 8
+    mlp_layers: 2
+  param_dtype: float32
+  time_samples: {n: 4, first: 0, last: 22}
+  noise_stds: [0.01, 0.05, 0.1]
+  train:
+    epochs: 4                        # > warm-up (one epoch per noise copy)
+    batch_size: 8
+    weight_latent: 10.0
+    weight_rec: 0.1
+    weight_decay: 1.0e-4
+    warmup: per_noise_copy
+    seed: 0
+  error_stats: {noise_levels: [0.0, 0.01, 0.05, 0.1], snapshots: all}
+
+inversion:
+  noise_levels: [0.01, 0.05, 0.1]
+  noise_seed_offset: 42
+  tempering: 0.2
+  map:
+    method: tnc
+    maxiter: 5
+    options: {accuracy: 1.0e-10, ftol: 1.0e-10, xtol: 1.0e-10, gtol: 1.0e-12}
+    init_seed: 0
+  aggregate: {obs_idx: [3, 6, 9]}
+  cases: {sample: 1, noise: 0.1, A: [2, 5, 8, 11], B: [8, 11]}
+  nuts: {chains: 1, warmup: 10, samples: 10, max_tree_depth: 3, step_size: 0.05,
+         target_accept: 0.8, chain_method: sequential}
+  laplace: {n_samples: 50, seed: 0}
+
+calibration:
+  omega_grid: [0.2, 1.0]
+  noise: 0.1
+  design: {n_obs: [3], first_window: [0, 4], last_window: [15, 22],
+           draws: 3, draws_keep: 1, seed: 20260731, n_samples: 2}
+  level: 0.9
+
+metrics: {threshold: 0.1, volume_grid: fom}
+
+figures:
+  n_propagate: 5
+  interface_level: 0.1

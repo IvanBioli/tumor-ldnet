@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+
+# Data and results (set TUMOR_LDNET_DATA / TUMOR_LDNET_RUNS outside the repository)
+/data/
+/runs/
+/demo_data/
+/demo_runs/

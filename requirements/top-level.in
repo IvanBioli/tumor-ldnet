@@ -1,0 +1,19 @@
+# Top-level pins; the requirements/*.txt files are the full resolved sets.
+flax==0.12.2
+optax==0.2.6
+equinox==0.13.4
+lineax==0.1.0
+jaxtyping==0.3.7
+jaxopt==0.8.5
+numpyro==0.20.0
+arviz==0.23.4
+numpy==2.4.1
+scipy==1.17.0
+pandas==2.3.3
+h5py==3.15.1
+matplotlib==3.10.8
+xarray==2026.1.0
+PyYAML==6.0.3
+tqdm==4.67.3
+pytest==9.1.1
+optimistix @ git+https://github.com/IvanBioli/optimistix.git@cmame-2026-baselines

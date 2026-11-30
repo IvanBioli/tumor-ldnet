@@ -1,0 +1,97 @@
+# 2D Fisher-Kolmogorov (FKPP) test case, double precision.
+case: fkpp2d
+precision: float64
+
+paths:
+  data: ${TUMOR_LDNET_DATA}/{case}   # holds fom/ (raw .h5) and processed/
+  runs: ${TUMOR_LDNET_RUNS}/{case}   # all stage outputs
+
+problem:
+  family: fkpp
+  spatial_dim: 2
+  domain: [-50.0, 50.0]              # mm
+  time_constant: 180.0               # days; t / time_constant enters the LDNet
+  params:                            # min-max normalized to [-1, 1] (log scale)
+    D: {min: 1.0e-6, max: 0.1, log: true}
+    k: {min: 1.0e-3, max: 0.1, log: true}
+  init_params:                       # tumor centre, first latent states
+    x0_init: {min: -50.0, max: 50.0}
+    y0_init: {min: -50.0, max: 50.0}
+  output: {name: u, min: 0.0, max: 1.0}
+
+data:
+  raw_glob: "sim_*.h5"
+  split: {train: [0, 300], valid: [300, 350], test: [350, 400]}
+  source_n: 256                      # FOM nodes per axis
+  grid: 65                           # LDNet / encoder / inversion grid
+  n_times: 90
+  time_stride: 2                     # every 2nd FOM snapshot
+  raw_time_max: 180.0                # snapshots are taken as linspace(0, 180, 180)
+  dt: 2.011173184357542              # = 2 * 180 / 179, the spacing of the kept snapshots
+  batch_size: 5
+
+ldnet:
+  latent_dim: 10
+  dyn: {hidden: 12, layers: 3}
+  rec: {hidden: 24, layers: 5, tanh_output: true, tanh_scale: 5.0}
+  train:
+    batch_size: 5
+    loss: {kind: mse}
+    phases:
+      - adam: {iters: 200, lr: 1.0e-3}
+      - bfgs: {iters: 2000}
+      - ssbroyden: {iters: 2000}
+    keep: last
+
+error_model: {kind: iid_interface, fit_split: valid}
+
+encoder:
+  arch:
+    kind: conv2d
+    widths: [32, 64, 64]
+    n_cells: [2, 2, 2]
+    strides: [2, 2, 2]
+    initial_channels: 32
+    mlp_hidden: 32
+    mlp_layers: 2
+  param_dtype: float32
+  time_samples: {n: 20, first: 0, last: 89}
+  noise_stds: [0.01, 0.05, 0.1]      # noisy copies added to the clean data
+  train:
+    epochs: 20
+    batch_size: 64
+    weight_latent: 10.0
+    weight_rec: 0.1
+    weight_decay: 1.0e-4
+    warmup: per_noise_copy
+    seed: 0
+  error_stats: {noise_levels: [0.0, 0.01, 0.05, 0.1], snapshots: all}
+
+inversion:
+  noise_levels: [0.01, 0.05, 0.1]
+  noise_seed_offset: 42
+  tempering: 0.2
+  map:
+    method: tnc
+    maxiter: 400
+    options: {accuracy: 1.0e-10, ftol: 1.0e-10, xtol: 1.0e-10, gtol: 1.0e-12}
+    init_seed: 0
+  aggregate: {obs_idx: [15, 30, 45]}
+  cases: {sample: 23, noise: 0.1, A: [5, 15, 25, 35], B: [25, 35]}
+  nuts: {chains: 4, warmup: 2000, samples: 5000, max_tree_depth: 7, step_size: null,
+         target_accept: 0.8, chain_method: sequential}   # as run; null: NumPyro's default step
+  laplace: {n_samples: 5000, seed: 0}
+
+calibration:
+  omega_grid: [0.05, 0.1, 0.2, 0.35, 0.5, 0.7, 1.0]
+  noise: 0.1
+  design: {n_obs: [3, 4, 5], first_window: [0, 37], last_window: [67, 89],
+           draws: 2, draws_keep: 1, seed: 20260731, n_samples: 50}
+  level: 0.9
+
+metrics: {threshold: 0.1, volume_grid: fom}
+
+figures:
+  n_propagate: 500
+  interface_level: 0.1
+  band_insets: true                  # zoom only in the uncertainty-propagation figures

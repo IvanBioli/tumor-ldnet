@@ -1,0 +1,103 @@
+# Smoke run of the phase-field pipeline on tests/data/phasefield2d (6 coarse
+# simulations, 33 x 33 nodes, 10 frames every 5 days). Every stage runs in
+# seconds; the numbers mean nothing. Same structure as configs/phasefield2d.yaml,
+# including two resolutions (LDNet grid 9, encoder/inversion grid 17).
+case: phasefield2d
+precision: float64
+
+paths:
+  data: ${TUMOR_LDNET_DATA}/{case}
+  runs: ${TUMOR_LDNET_RUNS}/{case}
+  fom: tests/data/{case}/fom         # relative to the repository root (run from there)
+
+problem:
+  family: phasefield
+  spatial_dim: 2
+  domain: [-1500.0, 1500.0]
+  time_constant: 365.0
+  params:
+    rho: {min: 0.5333333333333333, max: 1.0}
+    A: {min: 0.3333333333333333, max: 0.6523809523809524}
+  init_params:
+    center_x: {min: -1500.0, max: 1500.0}
+    center_y: {min: -1500.0, max: 1500.0}
+    semiax_y: {min: -1500.0, max: 1500.0}
+  output: {name: phi, min: 0.0, max: 1.0}
+
+data:
+  raw_glob: "prostate_cancer_data_*.h5"
+  split: {train: [0, 3], valid: [3, 4], test: [4, 6]}
+  source_n: 33
+  grid: 9
+  infer_grid: 17
+  n_times: 10
+  dt: 5.0
+  batch_size: 1
+
+ldnet:
+  latent_dim: 4
+  dyn: {hidden: 6, layers: 2}
+  rec: {hidden: 8, layers: 2, tanh_output: true, tanh_scale: 1.0}
+  train:
+    batch_size: 1
+    loss: {kind: mse}
+    phases:
+      - adam: {iters: 2, lr: 1.0e-2}
+      - bfgs: {iters: 2}
+      - ssbroyden: {iters: 2}
+    keep: last
+
+error_model: {kind: iid_interface, fit_split: valid}
+
+encoder:
+  arch:
+    kind: conv2d
+    widths: [4, 8]
+    n_cells: [1, 1]
+    strides: [2, 2]
+    initial_channels: 4
+    mlp_hidden: 8
+    mlp_layers: 2
+  param_dtype: float32
+  time_samples: {n: 4, first: 0, last: 9}
+  noise_stds: [0.0, 0.01, 0.05, 0.1]
+  train:
+    epochs: 5                        # > warm-up (one epoch per noise copy)
+    batch_size: 8
+    weight_latent: 10.0
+    weight_rec: 0.1
+    weight_decay: 1.0e-4
+    warmup: per_noise_copy
+    seed: 0
+  error_stats: {noise_levels: [0.0, 0.01, 0.05, 0.1], snapshots: window}
+
+inversion:
+  noise_levels: [0.01, 0.05, 0.1]
+  noise_seed_offset: 42
+  tempering: 0.35
+  map:
+    method: tnc
+    maxiter: 5
+    options: {accuracy: 1.0e-10, ftol: 1.0e-10, xtol: 1.0e-10, gtol: 1.0e-12}
+    init_seed: 0
+  aggregate: {obs_idx: [2, 4, 6]}
+  cases: {sample: 1, noise: 0.1, A: [1, 3, 5], B: [3, 5]}
+  nuts: {chains: 1, warmup: 10, samples: 10, max_tree_depth: 3, step_size: 0.05,
+         target_accept: 0.8, chain_method: sequential}
+  laplace: {n_samples: 50, seed: 0}
+
+calibration:
+  omega_grid: [0.35, 1.0]
+  noise: 0.1
+  design: {n_obs: [3], first_window: [0, 2], last_window: [6, 9],
+           draws: 3, draws_keep: 1, seed: 20260731, n_samples: 2}
+  level: 0.9
+
+metrics: {threshold: 0.1, volume_grid: fom}
+
+figures:
+  n_propagate: 5
+  batch_size: 1
+  interface_level: 0.1
+  zoom_insets: true
+  length_to_mm: 1.0e-3

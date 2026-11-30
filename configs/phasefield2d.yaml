@@ -1,0 +1,99 @@
+# 2D phase-field model of prostate cancer (Colli et al.), double precision.
+case: phasefield2d
+precision: float64
+
+paths:
+  data: ${TUMOR_LDNET_DATA}/{case}
+  runs: ${TUMOR_LDNET_RUNS}/{case}
+
+problem:
+  family: phasefield
+  spatial_dim: 2
+  domain: [-1500.0, 1500.0]          # micrometres
+  time_constant: 365.0               # days
+  params:
+    rho: {min: 0.5333333333333333, max: 1.0}
+    A: {min: 0.3333333333333333, max: 0.6523809523809524}
+  init_params:
+    center_x: {min: -1500.0, max: 1500.0}
+    center_y: {min: -1500.0, max: 1500.0}
+    semiax_y: {min: -1500.0, max: 1500.0}
+  output: {name: phi, min: 0.0, max: 1.0}
+
+data:
+  raw_glob: "prostate_cancer_data_*.h5"
+  split: {train: [0, 400], valid: [400, 450], test: [450, 500]}
+  source_n: 257
+  grid: 65                           # LDNet training grid
+  infer_grid: 129                    # encoder, inversion and figures
+  n_times: 74
+  dt: 5.0                            # days between kept snapshots (h5 save_interval aware)
+  batch_size: 5
+
+ldnet:
+  latent_dim: 10
+  dyn: {hidden: 13, layers: 3}
+  rec: {hidden: 24, layers: 5, tanh_output: true, tanh_scale: 1.0}
+  train:
+    batch_size: 5
+    loss: {kind: mse}
+    phases:
+      - adam: {iters: 200, lr: 1.0e-3}
+      - bfgs: {iters: 2000}
+      - ssbroyden: {iters: 2000}
+    keep: last
+
+error_model: {kind: iid_interface, fit_split: valid}
+
+encoder:
+  arch:
+    kind: conv2d
+    widths: [32, 64, 64, 64]
+    n_cells: [2, 2, 2, 2]
+    strides: [2, 2, 2, 2]
+    initial_channels: 32
+    mlp_hidden: 32
+    mlp_layers: 2
+  param_dtype: float32
+  time_samples: {n: 30, first: 0, last: 29}
+  noise_stds: [0.0, 0.01, 0.05, 0.1]
+  train:
+    epochs: 25
+    batch_size: 128
+    weight_latent: 10.0
+    weight_rec: 0.1
+    weight_decay: 1.0e-4
+    warmup: per_noise_copy
+    seed: 0
+  error_stats: {noise_levels: [0.0, 0.01, 0.05, 0.1], snapshots: window}
+
+inversion:
+  noise_levels: [0.01, 0.05, 0.1]
+  noise_seed_offset: 42
+  tempering: 0.21                    # as run (on the nominal-coverage plateau; the calibration selects 0.35)
+  map:
+    method: tnc
+    maxiter: 400
+    options: {accuracy: 1.0e-10, ftol: 1.0e-10, xtol: 1.0e-10, gtol: 1.0e-12}
+    init_seed: 0
+  aggregate: {obs_idx: [15, 30, 45]}
+  cases: {sample: 47, noise: 0.1, A: [5, 25, 50], B: [25, 35]}
+  nuts: {chains: 4, warmup: 5000, samples: 5000, max_tree_depth: 7, step_size: 0.01,
+         target_accept: 0.95, dense_mass: full, chain_method: sequential}   # as run
+  laplace: {n_samples: 5000, seed: 0}
+
+calibration:
+  omega_grid: [0.05, 0.1, 0.2, 0.35, 0.5, 0.7, 1.0]
+  noise: 0.1
+  design: {n_obs: [3, 4, 5], first_window: [0, 30], last_window: [55, 73],
+           draws: 2, draws_keep: 1, seed: 20260731, n_samples: 50}
+  level: 0.9
+
+metrics: {threshold: 0.1, volume_grid: fom}
+
+figures:
+  n_propagate: 500
+  batch_size: 2
+  interface_level: 0.1
+  zoom_insets: true
+  length_to_mm: 1.0e-3
